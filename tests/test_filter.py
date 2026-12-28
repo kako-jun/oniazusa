@@ -561,14 +561,13 @@ def test_apply_comparison_preprocess_hstack_integer_rounding_does_not_crash(
 
 
 def test_apply_comparison_preprocess_1x1_does_not_crash(tmp_path: Path) -> None:
-    # 1x1 画像は scale=0.12 でダウンスケール後に 0px になるため apply_kizuato_style が
-    # OpenCV の Assertion で失敗する。これは既知の実装制限として文書化する。
+    # 1x1 画像でも small サイズを 1px にクランプするので処理できる (issue #13 レビュー対応)。
     img = np.full((1, 1, 3), 128, dtype=np.uint8)
     input_path = tmp_path / "tiny.png"
     _write_image(input_path, img)
 
-    with pytest.raises(cv2.error):
-        apply_comparison_preprocess(input_path, tmp_path / "out")
+    paths = apply_comparison_preprocess(input_path, tmp_path / "out")
+    assert len(paths) == 5
 
 
 def test_apply_comparison_preprocess_collage_is_wider_than_individual(tmp_path: Path) -> None:
@@ -998,3 +997,80 @@ def test_apply_invalid_working_width_raises(tmp_path: Path) -> None:
         apply_kizuato_style(input_path, tmp_path / "out.png", working_width=0)
     with pytest.raises(ValueError):
         apply_three_tone(input_path, tmp_path / "out2.png", working_width=-1)
+
+
+# ---------------------------------------------------------------------------
+# Review follow-ups (issue #13): clamp, bilateral counts, direct grain bound
+# ---------------------------------------------------------------------------
+
+from unittest.mock import patch as _patch  # noqa: E402
+
+
+def test_bilateral_call_counts_per_preprocess_mode() -> None:
+    img = _make_bgr_image()
+    real = cv2.bilateralFilter
+    counts: dict[str, int] = {}
+    for mode in PREPROCESS_MODES:
+        with _patch("oniazusa.filter.cv2.bilateralFilter", wraps=real) as mock_b:
+            _preprocess(img, mode)
+        counts[mode] = mock_b.call_count
+    assert counts == {"none": 0, "denoise": 1, "flatten": 2, "illustration": 1}
+
+
+def _row_runs(row: np.ndarray) -> int:
+    return int(1 + np.sum(np.any(row[1:] != row[:-1], axis=1)))
+
+
+def test_large_image_grain_cell_count_bounded_by_working_width(tmp_path: Path) -> None:
+    # Direct grain assertion: a row of the output is a nearest-neighbour
+    # upscale of a 76-cell-wide (640*0.12) working image, so it can contain
+    # at most 76 colour runs. Without normalisation (153 cells) a gradient
+    # row exceeds that bound.
+    img = np.zeros((663, 1280, 3), dtype=np.uint8)
+    gradient = np.linspace(0, 255, 1280, dtype=np.uint8)
+    img[:, :, 0] = gradient[None, :]
+    img[:, :, 1] = gradient[None, :]
+    img[:, :, 2] = gradient[None, :]
+    input_path = tmp_path / "grad.png"
+    _write_image(input_path, img)
+
+    out_default = tmp_path / "default.png"
+    apply_kizuato_style(input_path, out_default)
+    result = cv2.imread(str(out_default))
+    assert result is not None
+    assert _row_runs(result[331]) <= 76
+
+    out_none = tmp_path / "none.png"
+    apply_kizuato_style(input_path, out_none, working_width=None)
+    result_none = cv2.imread(str(out_none))
+    assert result_none is not None
+    assert _row_runs(result_none[331]) > 76
+
+
+def test_wide_short_image_does_not_crash(tmp_path: Path) -> None:
+    # 1280x10 banner: normalised height is 5, so small_h would be 0 without
+    # the max(1, ...) clamp.
+    img = _make_large_scene()[:10, :, :]
+    assert img.shape == (10, 1280, 3)
+    input_path = tmp_path / "banner.png"
+    _write_image(input_path, img)
+    for fn, name in ((apply_kizuato_style, "kiz"), (apply_three_tone, "tt")):
+        out = tmp_path / f"{name}.png"
+        fn(input_path, out)
+        result = cv2.imread(str(out))
+        assert result is not None
+        assert result.shape == img.shape
+
+
+def test_small_working_width_does_not_crash(tmp_path: Path) -> None:
+    img = _make_bgr_image(32, 48)
+    input_path = tmp_path / "input.png"
+    _write_image(input_path, img)
+    out = tmp_path / "out.png"
+    apply_kizuato_style(input_path, out, working_width=5)
+    assert out.exists()
+
+
+def test_working_width_float_raises() -> None:
+    with pytest.raises(ValueError):
+        _working_dimensions(1280, 663, 640.5)  # type: ignore[arg-type]

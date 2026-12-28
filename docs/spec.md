@@ -56,6 +56,7 @@ Normalise the input to the PC-98 reference resolution before dithering.
 - inputs wider than this are resized down to this width (aspect ratio preserved) before any other processing; the Bayer downscale factor is then applied to the working size, and the result is upscaled back to the original input size
 - inputs at or below this width are processed as they are (never upscaled)
 - because the working width is fixed, the number of dither cells across the image — and therefore the grain — no longer depends on the input resolution: a 1280px-wide photo gets the same grain structure as a 640px-wide one instead of giant dots
+- via the Python API, `working_width=None` disables normalisation (CLI always passes an integer)
 
 ### `--glow`
 

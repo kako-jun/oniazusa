@@ -73,7 +73,9 @@ def _preprocess(img: np.ndarray, mode: str) -> np.ndarray:
 
 
 def _validate_working_width(working_width: int | None) -> None:
-    if working_width is not None and working_width <= 0:
+    if working_width is None:
+        return
+    if isinstance(working_width, bool) or not isinstance(working_width, int) or working_width <= 0:
         msg = f"working_width must be a positive integer or None, got {working_width!r}"
         raise ValueError(msg)
 
@@ -194,8 +196,8 @@ def apply_kizuato_style(
 
     # 2. Downscale to low resolution (relative to the working size, not the
     #    original input size, so the grain is input-resolution independent)
-    small_w = int(work_w * scale)
-    small_h = int(work_h * scale)
+    small_w = max(1, int(work_w * scale))
+    small_h = max(1, int(work_h * scale))
     small = cv2.resize(img, (small_w, small_h), interpolation=cv2.INTER_AREA)
 
     # Downscale edge map for strategies that operate at low-res.
@@ -466,8 +468,8 @@ def apply_three_tone(
 
     # 2. Downscale (relative to the working size, not the original size)
     scale = 0.12
-    small_w = int(work_w * scale)
-    small_h = int(work_h * scale)
+    small_w = max(1, int(work_w * scale))
+    small_h = max(1, int(work_h * scale))
     small = cv2.resize(img, (small_w, small_h), interpolation=cv2.INTER_AREA)
 
     # Downscale edge map for low-res strategies

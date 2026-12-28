@@ -17,6 +17,13 @@ from oniazusa.filter import (
 )
 
 
+def _positive_int(value: str) -> int:
+    ivalue = int(value)
+    if ivalue <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive integer, got {ivalue}")
+    return ivalue
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Transform photos into Kizuato-style visual novel backgrounds",
@@ -88,7 +95,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--working-width",
-        type=int,
+        type=_positive_int,
         default=640,
         dest="working_width",
         help="Normalise inputs wider than this to this width before dithering,"
