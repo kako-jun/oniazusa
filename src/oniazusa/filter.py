@@ -8,6 +8,7 @@ import numpy as np
 OUTLINE_STRATEGIES = ["edge-overlay", "edge-bias", "dither-density", "threshold-shift"]
 THREE_TONE_STRATEGIES = ["A", "B", "C", "D", "E"]
 PREPROCESS_MODES = ["none", "denoise", "flatten", "illustration"]
+DEFAULT_WORKING_WIDTH = 640
 
 # 8x8 Bayer matrix for ordered dithering (screen tone pattern)
 BAYER_8X8 = (
@@ -50,14 +51,12 @@ def _preprocess(img: np.ndarray, mode: str) -> np.ndarray:
     """
     if mode == "denoise":
         img = cv2.fastNlMeansDenoisingColored(img, None, 10, 10, 7, 21)
-        for _ in range(3):
-            img = cv2.bilateralFilter(img, 9, 75, 75)
+        img = cv2.bilateralFilter(img, 9, 75, 75)
     elif mode == "flatten":
-        for _ in range(3):
+        for _ in range(2):
             img = cv2.bilateralFilter(img, 9, 150, 150)
     elif mode == "illustration":
-        for _ in range(3):
-            img = cv2.bilateralFilter(img, 9, 75, 75)
+        img = cv2.bilateralFilter(img, 9, 75, 75)
         lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
         l_ch, a_ch, b_ch = cv2.split(lab)
         clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -65,11 +64,43 @@ def _preprocess(img: np.ndarray, mode: str) -> np.ndarray:
         lab = cv2.merge([l_ch, a_ch, b_ch])
         img = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
     elif mode == "none":
-        for _ in range(3):
-            img = cv2.bilateralFilter(img, 9, 75, 75)
+        # No filtering at all: "none" must preserve the input exactly so that
+        # fine detail is not silently erased before dithering (issue #13).
+        pass
     else:
         raise ValueError(f"Unknown preprocess mode: {mode!r}. Choose from {PREPROCESS_MODES}")
     return img
+
+
+def _validate_working_width(working_width: int | None) -> None:
+    if working_width is not None and working_width <= 0:
+        msg = f"working_width must be a positive integer or None, got {working_width!r}"
+        raise ValueError(msg)
+
+
+def _working_dimensions(orig_w: int, orig_h: int, working_width: int | None) -> tuple[int, int]:
+    """Return the (width, height) the pipeline works at for an input size.
+
+    Inputs wider than ``working_width`` are normalised down to that width
+    (aspect ratio preserved) so the Bayer grain is always derived from the
+    PC-98 reference resolution, regardless of the input resolution.
+    Inputs at or below the reference width are left as they are (never
+    upscaled), and ``working_width=None`` disables normalisation.
+    """
+    _validate_working_width(working_width)
+    if working_width is None or orig_w <= working_width:
+        return orig_w, orig_h
+    working_h = max(1, round(orig_h * working_width / orig_w))
+    return working_width, working_h
+
+
+def _normalize_to_working_width(img: np.ndarray, working_width: int | None) -> np.ndarray:
+    """Resize ``img`` down to the working width, if it is wider than it."""
+    orig_h, orig_w = img.shape[:2]
+    work_w, work_h = _working_dimensions(orig_w, orig_h, working_width)
+    if (work_w, work_h) == (orig_w, orig_h):
+        return img
+    return cv2.resize(img, (work_w, work_h), interpolation=cv2.INTER_AREA)
 
 
 def _detect_edge_map(img: np.ndarray) -> np.ndarray:
@@ -120,6 +151,7 @@ def apply_kizuato_style(
     glow_strength: float = 0.18,
     outline_strategy: str = "edge-overlay",
     preprocess: str = "none",
+    working_width: int | None = DEFAULT_WORKING_WIDTH,
 ) -> None:
     """Transform a photo into a Kizuato-style visual novel background.
 
@@ -136,6 +168,12 @@ def apply_kizuato_style(
         raise ValueError(msg)
 
     orig_h, orig_w = img.shape[:2]
+
+    # 0. Normalise to the PC-98 reference width before anything else, so the
+    #    downscale factor below (and therefore the Bayer grain) no longer
+    #    depends on the input resolution.
+    img = _normalize_to_working_width(img, working_width)
+    work_h, work_w = img.shape[:2]
 
     # 1. Pre-process: photo to manga/illustration-like
     img = _preprocess(img, preprocess)
@@ -154,9 +192,10 @@ def apply_kizuato_style(
     #    d. Final blur to blend
     img = cv2.GaussianBlur(img, (3, 3), 0.8)
 
-    # 2. Downscale to low resolution
-    small_w = int(orig_w * scale)
-    small_h = int(orig_h * scale)
+    # 2. Downscale to low resolution (relative to the working size, not the
+    #    original input size, so the grain is input-resolution independent)
+    small_w = int(work_w * scale)
+    small_h = int(work_h * scale)
     small = cv2.resize(img, (small_w, small_h), interpolation=cv2.INTER_AREA)
 
     # Downscale edge map for strategies that operate at low-res.
@@ -215,6 +254,7 @@ def apply_comparison(
     levels: int = 16,
     pre_blur_sigma: float = 1.4,
     glow_strength: float = 0.18,
+    working_width: int | None = DEFAULT_WORKING_WIDTH,
 ) -> list[Path]:
     """Run all 4 outline strategies and save individual images plus a collage.
 
@@ -245,6 +285,7 @@ def apply_comparison(
             pre_blur_sigma=pre_blur_sigma,
             glow_strength=glow_strength,
             outline_strategy=strategy,
+            working_width=working_width,
         )
         individual_paths.append(out_path)
         img = cv2.imread(str(out_path))
@@ -284,6 +325,7 @@ def apply_comparison_preprocess(
     levels: int = 16,
     pre_blur_sigma: float = 1.4,
     glow_strength: float = 0.18,
+    working_width: int | None = DEFAULT_WORKING_WIDTH,
 ) -> list[Path]:
     """Run all 4 preprocess modes and save individual images plus a collage.
 
@@ -316,6 +358,7 @@ def apply_comparison_preprocess(
             pre_blur_sigma=pre_blur_sigma,
             glow_strength=glow_strength,
             preprocess=mode,
+            working_width=working_width,
         )
         individual_paths.append(out_path)
         img = cv2.imread(str(out_path))
@@ -370,6 +413,7 @@ def apply_three_tone(
     glow_strength: float = 0.18,
     preprocess: str = "none",
     strategy: str = "A",
+    working_width: int | None = DEFAULT_WORKING_WIDTH,
 ) -> None:
     """Transform a photo into a 3-tone visual novel background.
 
@@ -377,8 +421,8 @@ def apply_three_tone(
     uses an intentional 3-level palette: bright / dark / outline.
 
     Process:
-    1. Bilateral filter x3, Gaussian blur pre-processing (same as kizuato)
-    2. Downscale (scale=0.12 fixed)
+    1. Normalise to the working width (default 640), preprocess, Gaussian blur
+    2. Downscale (scale=0.12 of the working size, fixed)
     3. Grayscale conversion + smooth tonal gradient
     4. 3-level quantization with thresholds t1=0.45, t2=0.72
     5. Ordered dithering only in the transition bands (threshold ±0.12)
@@ -399,7 +443,11 @@ def apply_three_tone(
 
     orig_h, orig_w = img.shape[:2]
 
-    # 1. Pre-process: bilateral filter x3, edge overlay, final blur
+    # 0. Normalise to the PC-98 reference width (see apply_kizuato_style).
+    img = _normalize_to_working_width(img, working_width)
+    work_h, work_w = img.shape[:2]
+
+    # 1. Pre-process, edge overlay, final blur
     img = _preprocess(img, preprocess)
 
     edge_map = _detect_edge_map(img)
@@ -416,10 +464,10 @@ def apply_three_tone(
 
     img = cv2.GaussianBlur(img, (3, 3), 0.8)
 
-    # 2. Downscale
+    # 2. Downscale (relative to the working size, not the original size)
     scale = 0.12
-    small_w = int(orig_w * scale)
-    small_h = int(orig_h * scale)
+    small_w = int(work_w * scale)
+    small_h = int(work_h * scale)
     small = cv2.resize(img, (small_w, small_h), interpolation=cv2.INTER_AREA)
 
     # Downscale edge map for low-res strategies
@@ -502,6 +550,7 @@ def apply_comparison_three_tone_strategies(
     pre_blur_sigma: float = 1.4,
     glow_strength: float = 0.18,
     preprocess: str = "none",
+    working_width: int | None = DEFAULT_WORKING_WIDTH,
 ) -> list[Path]:
     """Run all 5 three-tone strategy candidates and save individual images plus a collage.
 
@@ -532,6 +581,7 @@ def apply_comparison_three_tone_strategies(
             glow_strength=glow_strength,
             preprocess=preprocess,
             strategy=s,
+            working_width=working_width,
         )
         individual_paths.append(out_path)
         img = cv2.imread(str(out_path))

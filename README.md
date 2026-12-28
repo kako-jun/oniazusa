@@ -59,9 +59,20 @@ oniazusa photo.jpg --tint green --levels 24 -o background.png
 oniazusa photo.jpg --pre-blur 1.8 --glow 0.24 -o background.png
 ```
 
+### Keep the dither grain at the PC-98 reference size
+
+Inputs wider than `--working-width` (default 640) are normalised down to that
+width before dithering, so high-resolution photos get the same grain as
+640px-wide ones instead of giant dots:
+
+```bash
+oniazusa photo.jpg --working-width 640 -o background.png
+```
+
 ## Current behavior
 
-- bilateral filtering to flatten texture while preserving edges
+- optional preprocessing to flatten texture while preserving edges (`--preprocess none`, the default, applies no filtering)
+- normalisation to the PC-98 reference width (`--working-width`, default 640) before dithering, so the grain does not depend on the input resolution
 - soft edge overlay from Canny outlines
 - Gaussian blur plus glow-like smoothing before ordered grid dithering
 - heavy downscale then ordered Bayer dithering

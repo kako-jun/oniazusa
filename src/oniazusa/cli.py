@@ -87,6 +87,15 @@ def main() -> None:
         help="Three-tone strategy candidate A–E (default: A, three-tone mode only)",
     )
     parser.add_argument(
+        "--working-width",
+        type=int,
+        default=640,
+        dest="working_width",
+        help="Normalise inputs wider than this to this width before dithering,"
+        " so the Bayer grain matches the PC-98 reference resolution"
+        " (default: 640)",
+    )
+    parser.add_argument(
         "--compare-strategy",
         action="store_true",
         dest="compare_strategy",
@@ -113,6 +122,7 @@ def main() -> None:
                     levels=args.levels,
                     pre_blur_sigma=args.pre_blur,
                     glow_strength=args.glow,
+                    working_width=args.working_width,
                 )
                 for p in paths:
                     print(f"{f.name} -> {p.name}")
@@ -124,6 +134,7 @@ def main() -> None:
                     pre_blur_sigma=args.pre_blur,
                     glow_strength=args.glow,
                     preprocess=args.preprocess,
+                    working_width=args.working_width,
                 )
                 for p in paths:
                     print(f"{f.name} -> {p.name}")
@@ -137,6 +148,7 @@ def main() -> None:
                     glow_strength=args.glow,
                     preprocess=args.preprocess,
                     strategy=args.strategy,
+                    working_width=args.working_width,
                 )
                 print(f"{f.name} -> {out_path.name}")
             elif args.compare:
@@ -147,6 +159,7 @@ def main() -> None:
                     levels=args.levels,
                     pre_blur_sigma=args.pre_blur,
                     glow_strength=args.glow,
+                    working_width=args.working_width,
                 )
                 for p in paths:
                     print(f"{f.name} -> {p.name}")
@@ -161,6 +174,7 @@ def main() -> None:
                     glow_strength=args.glow,
                     outline_strategy=args.outline_strategy,
                     preprocess=args.preprocess,
+                    working_width=args.working_width,
                 )
                 print(f"{f.name} -> {out_path.name}")
     else:
@@ -173,6 +187,7 @@ def main() -> None:
                 levels=args.levels,
                 pre_blur_sigma=args.pre_blur,
                 glow_strength=args.glow,
+                working_width=args.working_width,
             )
             for p in paths:
                 print(f"{args.input.name} -> {p.name}")
@@ -186,6 +201,7 @@ def main() -> None:
                     pre_blur_sigma=args.pre_blur,
                     glow_strength=args.glow,
                     preprocess=args.preprocess,
+                    working_width=args.working_width,
                 )
                 for p in paths:
                     print(f"{args.input.name} -> {p.name}")
@@ -199,6 +215,7 @@ def main() -> None:
                     glow_strength=args.glow,
                     preprocess=args.preprocess,
                     strategy=args.strategy,
+                    working_width=args.working_width,
                 )
                 print(f"{args.input.name} -> {out_path.name}")
         elif args.compare:
@@ -210,6 +227,7 @@ def main() -> None:
                 levels=args.levels,
                 pre_blur_sigma=args.pre_blur,
                 glow_strength=args.glow,
+                working_width=args.working_width,
             )
             for p in paths:
                 print(f"{args.input.name} -> {p.name}")
@@ -224,6 +242,7 @@ def main() -> None:
                 glow_strength=args.glow,
                 outline_strategy=args.outline_strategy,
                 preprocess=args.preprocess,
+                working_width=args.working_width,
             )
             print(f"{args.input.name} -> {out_path.name}")
 

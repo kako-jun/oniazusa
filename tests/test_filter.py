@@ -854,3 +854,147 @@ def test_apply_comparison_three_tone_strategies_overwrites_existing_output(
     apply_comparison_three_tone_strategies(input_path, out_dir)
     # 2回目も crash しない
     apply_comparison_three_tone_strategies(input_path, out_dir)
+
+
+# ---------------------------------------------------------------------------
+# working width normalisation (issue #13)
+# ---------------------------------------------------------------------------
+
+from oniazusa.filter import (  # noqa: E402
+    DEFAULT_WORKING_WIDTH,
+    _normalize_to_working_width,
+    _working_dimensions,
+)
+
+
+def test_working_dimensions_normalises_wide_input_to_640() -> None:
+    assert DEFAULT_WORKING_WIDTH == 640
+    # 1280x663 (ear-sky size) -> 640 wide, aspect preserved
+    assert _working_dimensions(1280, 663, 640) == (640, 332)
+
+
+def test_working_dimensions_leaves_narrow_input_unchanged() -> None:
+    assert _working_dimensions(320, 240, 640) == (320, 240)
+    assert _working_dimensions(640, 480, 640) == (640, 480)
+
+
+def test_working_dimensions_none_disables_normalisation() -> None:
+    assert _working_dimensions(1280, 663, None) == (1280, 663)
+
+
+def test_working_dimensions_invalid_raises() -> None:
+    with pytest.raises(ValueError):
+        _working_dimensions(1280, 663, 0)
+    with pytest.raises(ValueError):
+        _working_dimensions(1280, 663, -10)
+
+
+def test_normalize_to_working_width_resizes_wide_image() -> None:
+    img = np.zeros((663, 1280, 3), dtype=np.uint8)
+    result = _normalize_to_working_width(img, 640)
+    assert result.shape == (332, 640, 3)
+
+
+def test_normalize_to_working_width_leaves_narrow_image() -> None:
+    img = _make_bgr_image(24, 48)
+    result = _normalize_to_working_width(img, 640)
+    assert result.shape == img.shape
+
+
+def test_preprocess_none_returns_input_exactly() -> None:
+    # Regression (issue #13): "none" used to run bilateralFilter x3, silently
+    # erasing detail. It must not filter at all.
+    rng = np.random.default_rng(42)
+    img = rng.integers(0, 256, size=(32, 32, 3), dtype=np.uint8)
+    result = _preprocess(img, "none")
+    assert np.array_equal(result, img)
+
+
+def test_preprocess_none_preserves_fine_detail_that_flatten_erases() -> None:
+    # Fine random texture: bilateral smoothing must change it, "none" must not.
+    # Bilateral filtering is edge-preserving, so a hard 0/255 checkerboard
+    # survives it; random fine texture is what bilateral smoothing erases.
+    rng = np.random.default_rng(7)
+    img = rng.integers(0, 256, size=(32, 32, 3), dtype=np.uint8)
+    assert np.array_equal(_preprocess(img, "none"), img)
+    assert not np.array_equal(_preprocess(img, "flatten"), img)
+
+
+def _make_large_scene() -> np.ndarray:
+    """1280x663 scene with a dark left half, bright right half and a mid band."""
+    img = np.zeros((663, 1280, 3), dtype=np.uint8)
+    img[:, :426] = (30, 40, 60)
+    img[:, 426:853] = (110, 120, 130)
+    img[:, 853:] = (210, 220, 230)
+    img[500:, :] = (70, 60, 50)
+    return img
+
+
+def test_apply_kizuato_style_large_image_recognisable_and_grained(tmp_path: Path) -> None:
+    img = _make_large_scene()
+    input_path = tmp_path / "large.png"
+    output_path = tmp_path / "large_out.png"
+    _write_image(input_path, img)
+
+    apply_kizuato_style(input_path, output_path)
+    result = cv2.imread(str(output_path))
+    assert result is not None
+    assert result.shape == img.shape
+    # Original layout still recognisable: left third clearly darker than right.
+    gray = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    assert float(gray[:, :300].mean()) < float(gray[:, 980:].mean()) - 20.0
+    assert float(gray[:, 500:780].mean()) > float(gray[:, :300].mean()) + 10.0
+    # Grain is bounded: output is a nearest-neighbour upscale of a
+    # 76px-wide (640 * 0.12) working image, so most horizontal neighbours
+    # share a value (no per-pixel photographic noise, no giant 64px dots
+    # would still pass this, but combined with the working-width tests the
+    # cell count across the width is fixed at the PC-98 reference).
+    same = np.mean(gray[:, 1:] == gray[:, :-1])
+    assert float(same) > 0.8
+
+
+def test_apply_three_tone_large_image_recognisable(tmp_path: Path) -> None:
+    img = _make_large_scene()
+    input_path = tmp_path / "large.png"
+    output_path = tmp_path / "large_out.png"
+    _write_image(input_path, img)
+
+    apply_three_tone(input_path, output_path)
+    result = cv2.imread(str(output_path))
+    assert result is not None
+    assert result.shape == img.shape
+    # All three tones survive: the scene is not flattened into one fill.
+    colours = np.unique(result.reshape(-1, 3), axis=0)
+    assert len(colours) >= 3
+    gray = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    assert float(gray[:, :300].mean()) < float(gray[:, 980:].mean())
+
+
+def test_working_width_changes_large_image_output(tmp_path: Path) -> None:
+    img = _make_large_scene()
+    input_path = tmp_path / "large.png"
+    _write_image(input_path, img)
+
+    out_default = tmp_path / "default.png"
+    out_none = tmp_path / "no_norm.png"
+    out_320 = tmp_path / "ww320.png"
+    apply_kizuato_style(input_path, out_default)
+    apply_kizuato_style(input_path, out_none, working_width=None)
+    apply_kizuato_style(input_path, out_320, working_width=320)
+
+    r_default = cv2.imread(str(out_default))
+    r_none = cv2.imread(str(out_none))
+    r_320 = cv2.imread(str(out_320))
+    assert r_default is not None and r_none is not None and r_320 is not None
+    assert not np.array_equal(r_default, r_none)
+    assert not np.array_equal(r_default, r_320)
+
+
+def test_apply_invalid_working_width_raises(tmp_path: Path) -> None:
+    img = _make_bgr_image()
+    input_path = tmp_path / "input.png"
+    _write_image(input_path, img)
+    with pytest.raises(ValueError):
+        apply_kizuato_style(input_path, tmp_path / "out.png", working_width=0)
+    with pytest.raises(ValueError):
+        apply_three_tone(input_path, tmp_path / "out2.png", working_width=-1)

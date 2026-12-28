@@ -402,3 +402,62 @@ def test_cli_compare_strategy_with_mode_kizuato_does_not_call_strategy_compariso
 
     mock_cst.assert_not_called()
     mock_kiz.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# --working-width CLI tests (issue #13)
+# ---------------------------------------------------------------------------
+
+
+def test_cli_working_width_default_640_passed_to_apply(tmp_path: Path) -> None:
+    img = _make_edge_image()
+    input_path = tmp_path / "photo.png"
+    _write_image(input_path, img)
+
+    with patch("oniazusa.cli.apply_kizuato_style") as mock_apply:
+        argv = ["oniazusa", str(input_path)]
+        with patch.object(sys, "argv", argv):
+            main()
+
+    _, kwargs = mock_apply.call_args
+    assert kwargs.get("working_width") == 640
+
+
+def test_cli_working_width_custom_passed_to_apply_three_tone(tmp_path: Path) -> None:
+    img = _make_edge_image()
+    input_path = tmp_path / "photo.png"
+    _write_image(input_path, img)
+
+    with patch("oniazusa.cli.apply_three_tone") as mock_apply:
+        argv = [
+            "oniazusa", str(input_path),
+            "--mode", "three-tone", "--working-width", "320",
+        ]
+        with patch.object(sys, "argv", argv):
+            main()
+
+    _, kwargs = mock_apply.call_args
+    assert kwargs.get("working_width") == 320
+
+
+def test_cli_working_width_passed_to_compare_strategy(tmp_path: Path) -> None:
+    img = _make_edge_image()
+    input_path = tmp_path / "photo.png"
+    _write_image(input_path, img)
+
+    out_dir = tmp_path / "out"
+    fake_paths = [out_dir / f"x_{i}.png" for i in range(6)]
+    with patch(
+        "oniazusa.cli.apply_comparison_three_tone_strategies", return_value=fake_paths
+    ) as mock_cst:
+        argv = [
+            "oniazusa", str(input_path),
+            "--mode", "three-tone", "--compare-strategy",
+            "--working-width", "480",
+            "-o", str(out_dir),
+        ]
+        with patch.object(sys, "argv", argv):
+            main()
+
+    _, kwargs = mock_cst.call_args
+    assert kwargs.get("working_width") == 480

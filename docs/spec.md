@@ -48,6 +48,15 @@ Gaussian blur sigma applied to the grayscale working image before ordered dither
 
 This exists because raw gradients usually look harsh when sent directly into a visible grid.
 
+### `--working-width`
+
+Normalise the input to the PC-98 reference resolution before dithering.
+
+- type: integer, default: `640`
+- inputs wider than this are resized down to this width (aspect ratio preserved) before any other processing; the Bayer downscale factor is then applied to the working size, and the result is upscaled back to the original input size
+- inputs at or below this width are processed as they are (never upscaled)
+- because the working width is fixed, the number of dither cells across the image — and therefore the grain — no longer depends on the input resolution: a 1280px-wide photo gets the same grain structure as a 640px-wide one instead of giant dots
+
 ### `--glow`
 
 Glow-like blend ratio applied after pre-blur and before dithering.
@@ -67,11 +76,12 @@ The `--levels` option applies only to `kizuato` mode. In `three-tone` mode it is
 
 ### kizuato (default)
 
-1. bilateral filtering to flatten texture while keeping edges
+0. normalise inputs wider than `--working-width` (default 640) down to that width
+1. preprocessing (see Preprocess modes; `none` applies no filtering)
 2. grayscale blur plus Canny edge extraction
 3. soft edge darkening overlay
 4. slight blur to blend preprocessed image
-5. downscale to a low-resolution working canvas
+5. downscale to a low-resolution working canvas (scale relative to the working size)
 6. convert to grayscale
 7. smooth tonal gradients with Gaussian blur and glow-like blending
 8. ordered Bayer dithering with highlight-sensitive strength
@@ -80,11 +90,12 @@ The `--levels` option applies only to `kizuato` mode. In `three-tone` mode it is
 
 ### three-tone
 
-1. bilateral filtering to flatten texture while keeping edges
+0. normalise inputs wider than `--working-width` (default 640) down to that width
+1. preprocessing (see Preprocess modes; `none` applies no filtering)
 2. grayscale blur plus Canny edge extraction
 3. soft edge darkening overlay
 4. slight blur to blend preprocessed image
-5. downscale to a fixed low-resolution working canvas (scale=0.12)
+5. downscale to a fixed low-resolution working canvas (scale=0.12 of the working size)
 6. convert to grayscale
 7. smooth tonal gradients with Gaussian blur and glow-like blending
 8. 3-level quantization at thresholds t1=0.45, t2=0.72 (bright / dark / outline)
@@ -127,10 +138,10 @@ Available via `--preprocess` (kizuato and three-tone modes). Applied before the 
 
 | Mode | Description |
 |---|---|
-| `none` | (default) Existing bilateral x3 pipeline. Backward compatible. |
-| `denoise` | `fastNlMeansDenoisingColored` then bilateral x3. Reduces noise before flattening. |
-| `flatten` | Stronger bilateral (sigmaColor=150) x3 for texture suppression. |
-| `illustration` | Bilateral x3 then CLAHE on LAB-L channel for contrast enhancement. |
+| `none` | (default) No filtering at all; the input is passed through unchanged so fine detail is preserved. |
+| `denoise` | `fastNlMeansDenoisingColored` then bilateral x1. Reduces noise before flattening. |
+| `flatten` | Stronger bilateral (sigmaColor=150) x2 for texture suppression. |
+| `illustration` | Bilateral x1 then CLAHE on LAB-L channel for contrast enhancement. |
 
 ### `--compare-preprocess`
 
