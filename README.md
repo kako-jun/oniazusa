@@ -8,6 +8,10 @@
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-1429021c&format=image" alt="Welcome" align="middle"></a>
 </p>
 
+<p>
+  <a href="https://idle-agent-hub.llll-ll.com/"><img src="https://idle-agent-hub.llll-ll.com/badge/navy.webp" width="160" alt="Spare tokens? (idle-agent-hub)"></a>
+</p>
+
 Transform photos into visual-novel backgrounds inspired by Leaf's *Kizuato* (`痕`) style.
 
 `oniazusa` is a standalone CLI for testing the mood, tint, pixel structure, and screen-tone
@@ -93,13 +97,6 @@ other tools to depend on it.
 - tint presets are still rough and not yet matched against real reference scenes
 - `--preprocess` supports `none` (default), `denoise`, `flatten`, `illustration` modes; use `--compare-preprocess` to compare all modes side by side
 
-## Docs
-
-- `docs/overview.md` — artistic target and scope
-- `docs/spec.md` — CLI and filter steps
-- `docs/roadmap.md` — quality gaps and next work
-- `CLAUDE.md` — AI-facing internal guide
-
 ## Development
 
 ```bash
@@ -107,3 +104,27 @@ uv sync --group dev
 uv run ruff check .
 uv run pytest
 ```
+
+## Documentation
+
+- [docs/overview.md](docs/overview.md) — artistic target and scope
+- [docs/spec.md](docs/spec.md) — CLI and filter steps
+- [docs/roadmap.md](docs/roadmap.md) — quality gaps and next work
+- [CLAUDE.md](CLAUDE.md) — AI-facing internal guide
+
+## Contributing
+
+Issues and pull requests are welcome. Contributions are under the MIT License.
+
+## Author
+
+kako-jun
+
+- https://llll-ll.com
+- https://github.com/kako-jun
+
+## License
+
+[MIT](LICENSE)
+
+Third-party materials (code, fonts, images, data) remain under their own licenses.
